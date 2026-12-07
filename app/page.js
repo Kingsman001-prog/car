@@ -17,23 +17,77 @@ export default function Home() {
   const [desc, setDesc] = useState("");       // 5. Description
   const [pickedImages, setPickedImages] = useState([]); // 6. Pictures
 
-  // Load saved cars
+  // === AUTH - SIGNUP / LOGIN ===
+  const [currentUser, setCurrentUser] = useState(null); // {name, email, isOwner}
+  const [showAuth, setShowAuth] = useState(false);
+  const [authMode, setAuthMode] = useState("login"); // login | signup
+  const [authName, setAuthName] = useState("");
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPass, setAuthPass] = useState("");
+
+  // OWNER ACCOUNT - change this to Taslim's real email/pass
+  const OWNER_EMAIL = "taslim@autos.com";
+  const OWNER_PASS = "taslim123";
+  const isOwner = currentUser?.isOwner === true;
+
+  // Load saved cars + saved user
   useEffect(() => {
     const saved = localStorage.getItem("my-shop-cars");
     if (saved) setAllCars(JSON.parse(saved));
+    const savedUser = localStorage.getItem("taslim-user");
+    if (savedUser) setCurrentUser(JSON.parse(savedUser));
   }, []);
 
   useEffect(() => {
     if (allCars.length > 0) localStorage.setItem("my-shop-cars", JSON.stringify(allCars));
   }, [allCars]);
 
-  // === DYNAMIC CATEGORIES - FROM WHAT HE TYPED ===
-  // If he types Toyota, Benz, BMW, Jetto -> those become buttons
-  const dynamicCategories = ["All", ...new Set(allCars.map(c => c.category).filter(Boolean))];
+  // === AUTH FUNCTIONS ===
+  const doSignup = () => {
+    if (!authName || !authEmail || !authPass) return alert("Fill Name, Email, Password");
+    const users = JSON.parse(localStorage.getItem("taslim-users") || "[]");
+    if (users.find(u => u.email === authEmail.toLowerCase())) return alert("This email already has account. Please Login.");
+    const newUser = { name: authName, email: authEmail.toLowerCase(), pass: authPass, isOwner: false };
+    users.push(newUser);
+    localStorage.setItem("taslim-users", JSON.stringify(users));
+    localStorage.setItem("taslim-user", JSON.stringify(newUser));
+    setCurrentUser(newUser);
+    setShowAuth(false); setAuthName(""); setAuthEmail(""); setAuthPass("");
+    alert(`Welcome ${newUser.name} ✅`);
+  };
 
+  const doLogin = () => {
+    if (!authEmail || !authPass) return alert("Fill Email and Password");
+    // 1. Check if Owner
+    if (authEmail.toLowerCase() === OWNER_EMAIL && authPass === OWNER_PASS) {
+      const owner = { name: "Taslim - Owner", email: OWNER_EMAIL, isOwner: true };
+      localStorage.setItem("taslim-user", JSON.stringify(owner));
+      setCurrentUser(owner);
+      setShowAuth(false); setAuthEmail(""); setAuthPass("");
+      alert("Welcome Owner! Upload button is now visible ✅");
+      return;
+    }
+    // 2. Check normal users
+    const users = JSON.parse(localStorage.getItem("taslim-users") || "[]");
+    const found = users.find(u => u.email === authEmail.toLowerCase() && u.pass === authPass);
+    if (!found) return alert("Wrong email or password. Or Sign Up first.");
+    localStorage.setItem("taslim-user", JSON.stringify(found));
+    setCurrentUser(found);
+    setShowAuth(false); setAuthEmail(""); setAuthPass("");
+    alert(`Welcome back ${found.name} ✅`);
+  };
+
+  const doLogout = () => {
+    localStorage.removeItem("taslim-user");
+    setCurrentUser(null);
+    setShowUpload(false);
+  };
+
+  // === DYNAMIC CATEGORIES - FROM WHAT HE TYPED ===
+  const dynamicCategories = ["All", ...new Set(allCars.map(c => c.category).filter(Boolean))];
   const filtered = cat === "All" ? allCars : allCars.filter(c => c.category === cat);
 
-  // === PICK MULTIPLE IMAGES FROM PHONE / FOLDER ===
+  // === PICK MULTIPLE IMAGES ===
   const handlePickImages = (e) => {
     const files = Array.from(e.target.files);
     if (files.length > 5) return alert("Max 5 pictures");
@@ -48,6 +102,7 @@ export default function Home() {
   };
 
   const doUpload = () => {
+    if (!isOwner) return alert("Only Owner can upload");
     if (!name || !price) return alert("Fill Name and Price");
     if (!uploadCat) return alert("Please type Category e.g Toyota, Benz, BMW, Jetto");
     if (pickedImages.length === 0) return alert("Please pick at least 1 picture");
@@ -56,7 +111,7 @@ export default function Home() {
       name: name.trim(),
       brand: brand || "2024",
       price: Number(price),
-      category: uploadCat.trim(), // <-- what he typed becomes the category
+      category: uploadCat.trim(),
       desc: desc || "Clean car, ready for delivery.",
       images: pickedImages,
       img: pickedImages[0],
@@ -64,7 +119,7 @@ export default function Home() {
     setAllCars([newCar, ...allCars]);
     setShowUpload(false);
     setName(""); setBrand(""); setPrice(""); setUploadCat(""); setDesc(""); setPickedImages([]);
-    setCat(newCar.category); // auto show the new category
+    setCat(newCar.category);
     alert(`Car Added to ${newCar.category} ✅`);
   };
 
@@ -112,7 +167,26 @@ export default function Home() {
           </div>
           <span>Contact</span>
         </div>
-        <button onClick={() => setShowUpload(true)} className="bg-blue-600 text-white px-4 py-2 rounded-full text-sm font-bold">+ Upload Car</button>
+
+        <div className="flex gap-2 items-center">
+          {/* ONLY OWNER SEES UPLOAD */}
+          {isOwner && (
+            <button onClick={() => setShowUpload(true)} className="bg-blue-600 text-white px-4 py-2 rounded-full text-sm font-bold">+ Upload Car</button>
+          )}
+
+          {/* AUTH BUTTONS */}
+          {currentUser ? (
+            <>
+              <span className="hidden sm:block text-sm font-bold">Hi, {currentUser.name.split(" ")[0]} {isOwner && "👑"}</span>
+              <button onClick={doLogout} className="bg-gray-200 px-4 py-2 rounded-full text-sm font-bold">Logout</button>
+            </>
+          ) : (
+            <>
+              <button onClick={() => { setAuthMode("login"); setShowAuth(true); }} className="bg-gray-200 px-4 py-2 rounded-full text-sm font-bold">Login</button>
+              <button onClick={() => { setAuthMode("signup"); setShowAuth(true); }} className="bg-black text-white px-4 py-2 rounded-full text-sm font-bold">Sign Up</button>
+            </>
+          )}
+        </div>
       </nav>
 
       {/* HERO */}
@@ -123,10 +197,11 @@ export default function Home() {
           <h1 className="text-4xl md:text-6xl font-extrabold">The future is <span className="text-blue-400">electric</span></h1>
           <p className="text-gray-200 mt-3">Browse cars by brand - Toyota, Benz, BMW, Jetto, Nissan and more.</p>
           <button onClick={() => window.scrollTo(0, 600)} className="bg-blue-600 px-6 py-3 rounded-full font-bold text-sm mt-6">Browse cars →</button>
+          {!currentUser && <p className="text-xs mt-3 text-white/80">👉 Sign Up to save your favourite cars</p>}
         </div>
       </div>
 
-      {/* CATEGORY LINK BUTTONS - AUTO CREATED FROM UPLOADS */}
+      {/* CATEGORY LINK BUTTONS */}
       <div className="px-4 md:px-10 mt-6">
         <p className="text-xs font-bold tracking-widest text-gray-400 mb-2">BROWSE BY CATEGORY</p>
         <div className="flex gap-2 overflow-x-auto pb-1">
@@ -144,8 +219,10 @@ export default function Home() {
           <div className="bg-white rounded-3xl p-10 text-center mt-4 shadow-sm">
             <p className="text-5xl">🚗</p>
             <h3 className="font-bold text-xl mt-3">No cars yet</h3>
-            <p className="text-gray-500 text-sm">Click Upload Car to add your first car.</p>
-            <button onClick={() => setShowUpload(true)} className="bg-blue-600 text-white px-6 py-3 rounded-full font-bold mt-4">+ Upload First Car</button>
+            {/* NORMAL USERS SEE THIS - NOT UPLOAD BUTTON */}
+            <p className="text-gray-500 text-sm">{isOwner ? "Click Upload Car to add your first car." : "No cars in this category yet. Check back soon."}</p>
+            {isOwner && <button onClick={() => setShowUpload(true)} className="bg-blue-600 text-white px-6 py-3 rounded-full font-bold mt-4">+ Upload First Car</button>}
+            {!isOwner && !currentUser && <button onClick={() => { setAuthMode("signup"); setShowAuth(true); }} className="bg-black text-white px-6 py-3 rounded-full font-bold mt-4">Sign Up to Get Notified</button>}
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 mt-4">
@@ -164,8 +241,49 @@ export default function Home() {
         )}
       </div>
 
-      {/* UPLOAD - ORDER: NAME, BRAND, PRICE, CATEGORY (TYPE), DESC, PICTURES */}
-      {showUpload && (
+      {/* === SIGNUP / LOGIN POPUP === */}
+      {showAuth && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-[70]">
+          <div className="bg-white w-full max-w-sm rounded-3xl p-6">
+            <div className="flex justify-between items-center">
+              <h3 className="text-xl font-extrabold">{authMode === "login" ? "Login" : "Create Account"}</h3>
+              <button onClick={() => setShowAuth(false)} className="text-xl">✕</button>
+            </div>
+            <p className="text-xs text-gray-500 mt-1">{authMode === "login" ? "Welcome back to Taslim Autos" : "Join Taslim Autos to browse cars"}</p>
+
+            {authMode === "signup" && (
+              <>
+                <p className="text-xs font-bold mt-4 text-gray-500">FULL NAME</p>
+                <input value={authName} onChange={e => setAuthName(e.target.value)} placeholder="e.g Musa Jallow" className="w-full border p-3 rounded-xl mt-1 outline-none" />
+              </>
+            )}
+
+            <p className="text-xs font-bold mt-3 text-gray-500">EMAIL</p>
+            <input value={authEmail} onChange={e => setAuthEmail(e.target.value)} placeholder="e.g musa@gmail.com" className="w-full border p-3 rounded-xl mt-1 outline-none" />
+
+            <p className="text-xs font-bold mt-3 text-gray-500">PASSWORD</p>
+            <input type="password" value={authPass} onChange={e => setAuthPass(e.target.value)} placeholder="••••••" className="w-full border p-3 rounded-xl mt-1 outline-none" />
+
+            {authMode === "login" ? (
+              <button onClick={doLogin} className="w-full bg-blue-600 text-white py-3 rounded-xl font-bold mt-5">Login</button>
+            ) : (
+              <button onClick={doSignup} className="w-full bg-black text-white py-3 rounded-xl font-bold mt-5">Sign Up</button>
+            )}
+
+            <button onClick={() => setAuthMode(authMode === "login" ? "signup" : "login")} className="w-full text-center text-sm text-blue-600 font-bold mt-3">
+              {authMode === "login" ? "No account? Sign Up →" : "Already have account? Login →"}
+            </button>
+
+            <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-3 mt-4">
+              <p className="text-[11px] font-bold">Owner Demo:</p>
+              <p className="text-[11px] text-gray-600">Email: taslim@autos.com<br/>Pass: taslim123</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* UPLOAD - ONLY OWNER CAN SEE THIS - HIDDEN FROM USERS */}
+      {showUpload && isOwner && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 overflow-y-auto">
           <div className="bg-white w-full max-w-md rounded-3xl p-6 my-8">
             <h3 className="text-xl font-bold">Upload Your Car</h3>
@@ -213,28 +331,15 @@ export default function Home() {
       <div className="px-4 md:px-10 pb-10">
         <h2 className="text-2xl font-extrabold">Our Showroom Footage 🎥</h2>
         <p className="text-gray-500 text-sm">See our cars in action</p>
-
-        {/* VIDEO */}
         <div className="mt-4 rounded-[24px] overflow-hidden bg-black">
-          <video 
-            autoPlay 
-            muted 
-            loop 
-            playsInline
-            className="w-full h-[280px] md:h-[400px] object-cover"
-            src="https://videos.pexels.com/video-files/5309381/5309381-hd_1920_1080_25fps.mp4"
-          />
+          <video autoPlay muted loop playsInline className="w-full h-[280px] md:h-[400px] object-cover" src="https://videos.pexels.com/video-files/5309381/5309381-hd_1920_1080_25fps.mp4" />
         </div>
-
-        {/* PICTURE STRIP - 4 FOOTAGES */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-3">
           <img src="https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=800" className="w-full h-40 object-cover rounded-2xl" />
           <img src="https://images.unsplash.com/photo-1555215695-3004980ad54e?w=800" className="w-full h-40 object-cover rounded-2xl" />
           <img src="https://images.unsplash.com/photo-1618843479313-40f8afb4b4d8?w=800" className="w-full h-40 object-cover rounded-2xl" />
           <img src="https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?w=800" className="w-full h-40 object-cover rounded-2xl" />
         </div>
-
-        {/* CONTACT FOOTER */}
         <div className="bg-black text-white rounded-[24px] p-6 mt-4 text-center">
           <h3 className="text-xl font-bold">TASLIM AUTOS</h3>
           <p className="text-gray-400 text-sm mt-1">Sukuta, Gambia • Call / WhatsApp to Buy</p>
